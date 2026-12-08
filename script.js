@@ -14,10 +14,10 @@ function evsOn(ds){return S.events.filter(function(e){return e.date===ds}).sort(
 function billsIn(y,m){
   var ym=y+'-'+p2(m+1),out=[];
   S.bills.forEach(function(b){
-    var bm=b.date.slice(0,7);
-    if(bm===ym||(b.rec&&bm<ym))out.push({b:b,day:Math.min(+b.date.slice(8),dim(y,m)),key:b.id+'|'+ym});
+    var bm=b.date?b.date.slice(0,7):b.month;
+    if(bm===ym||(b.rec&&bm<ym))out.push({b:b,day:b.date?Math.min(+b.date.slice(8),dim(y,m)):0,key:b.id+'|'+ym});
   });
-  return out.sort(function(a,b){return a.day-b.day});
+  return out.sort(function(a,b){return (a.day||99)-(b.day||99)});
 }
 function billsOn(ds){var a=ds.split('-').map(Number);return billsIn(a[0],a[1]-1).filter(function(x){return x.day===a[2]})}
 function evItem(e,showDate){
@@ -25,7 +25,7 @@ function evItem(e,showDate){
 }
 function billItem(x,showDay){
   var dn=!!S.paid[x.key];
-  return '<div class="item'+(dn?' done':'')+'" style="--c:var(--bill)"><input type="checkbox" data-pk="'+x.key+'"'+(dn?' checked':'')+' aria-label="Pago"><div class="b"><div class="t">'+esc(x.b.title)+'</div><div class="m">'+(x.b.value?brl(x.b.value)+' · ':'')+(showDay?'vence dia '+x.day+' · ':'')+(x.b.rec?'todo mês':'')+'</div></div><button class="del" data-a="billdel" data-v="'+x.b.id+'">Excluir</button></div>';
+  return '<div class="item'+(dn?' done':'')+'" style="--c:var(--bill)"><input type="checkbox" data-pk="'+x.key+'"'+(dn?' checked':'')+' aria-label="Pago"><div class="b"><div class="t">'+esc(x.b.title)+'</div><div class="m">'+(x.b.value?brl(x.b.value)+' · ':'')+(showDay?(x.day?'vence dia '+x.day:'sem data')+' · ':'')+(x.b.rec?'todo mês':'')+'</div></div><button class="del" data-a="billdel" data-v="'+x.b.id+'">Excluir</button></div>';
 }
 function rCal(){
   var y=view.getFullYear(),m=view.getMonth(),first=new Date(y,m,1).getDay(),g='';
@@ -56,7 +56,7 @@ function rBills(){
   var h='<div class="top"><h1>'+bview.toLocaleDateString('pt-BR',{month:'long',year:'numeric'})+'</h1><div class="nav"><button data-a="bmv" data-v="-1" aria-label="Mês anterior">‹</button> <button data-a="bmv" data-v="1" aria-label="Próximo mês">›</button></div></div>';
   h+='<div class="sum"><div><small>Total do mês</small><b>'+brl(tot)+'</b></div><div><small>A pagar</small><b>'+brl(pend)+'</b></div></div>';
   h+=l.map(function(x){return billItem(x,true)}).join('')||'<div class="empty">Nenhuma conta neste mês.</div>';
-  h+='<h2>Nova conta</h2><div class="form"><input type="text" id="b-t" placeholder="Nome (ex.: Internet)"><div class="row"><input type="number" id="b-v" placeholder="Valor (R$)" step="0.01" min="0" inputmode="decimal"><input type="date" id="b-d" value="'+iso(new Date(y,m,Math.min(today.getDate(),dim(y,m))))+'"></div><label class="chk"><input type="checkbox" id="b-r"> Repetir todo mês</label><button class="btn" data-a="billadd">Salvar conta</button></div>';
+  h+='<h2>Nova conta</h2><div class="form"><input type="text" id="b-t" placeholder="Nome (ex.: Internet)"><div class="row"><input type="number" id="b-v" placeholder="Valor (R$)" step="0.01" min="0" inputmode="decimal"></div><label class="chk"><input type="checkbox" id="b-hd"> Tem data de vencimento</label><input type="date" id="b-d" aria-label="Vencimento" style="display:none"><label class="chk"><input type="checkbox" id="b-r"> Repetir todo mês</label><button class="btn" data-a="billadd">Salvar conta</button></div>';
   return h;
 }
 function rNotes(){
@@ -91,8 +91,8 @@ document.addEventListener('click',function(ev){
   }
   else if(a==='evdel'){S.events=S.events.filter(function(e){return String(e.id)!==v});save()}
   else if(a==='billadd'){
-    var t=$('b-t').value.trim();if(!t){$('b-t').focus();return}
-    S.bills.push({id:Date.now(),title:t,value:parseFloat($('b-v').value)||0,date:$('b-d').value||iso(today),rec:$('b-r').checked});save();
+    var t=$('b-t').value.trim();if(!t){$('b-t').focus();return}var hd=$('b-hd').checked;if(hd&&!$('b-d').value){$('b-d').focus();return}
+    S.bills.push({id:Date.now(),title:t,value:parseFloat($('b-v').value)||0,date:hd?$('b-d').value:'',month:iso(bview).slice(0,7),rec:$('b-r').checked});save();
   }
   else if(a==='billdel'){S.bills=S.bills.filter(function(b){return String(b.id)!==v});save()}
   else if(a==='notenew'){var id=Date.now();S.notes.unshift({id:id,title:'',body:'',items:[]});openNote=id;save()}
@@ -106,6 +106,7 @@ document.addEventListener('click',function(ev){
 });
 document.addEventListener('change',function(ev){
   var t=ev.target;
+  if(t.id==='b-hd'){$('b-d').style.display=t.checked?'block':'none';return}
   if(t.dataset.pk){if(t.checked)S.paid[t.dataset.pk]=true;else delete S.paid[t.dataset.pk];save();render()}
   else if(t.dataset.a==='itck'){var it=curNote().items[+t.dataset.v];it.done=t.checked;save();render()}
 });
